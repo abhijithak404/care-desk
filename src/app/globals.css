@@ -1,26 +1,317 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light;
+  --bg-canvas: #f4f7f9;
+  --bg-surface: #ffffff;
+  --bg-muted: #eef3f6;
+  --bg-sidebar: #f8fafb;
+  --text-primary: #111c24;
+  --text-secondary: #516370;
+  --text-muted: #768896;
+  --border-subtle: #e2e9ef;
+  --border-strong: #c8d5df;
+  --brand-primary: #0f9d8a;
+  --brand-primary-hover: #0c8474;
+  --brand-soft: #e6f7f4;
+  --brand-deep: #1b3b4b;
+  --brand-deep-2: #244d61;
+  --accent-lime: #e8f5c8;
+  --accent-mint: #d8f2ec;
+  --accent-rose: #fde3e3;
+}
+
+.dark {
+  color-scheme: dark;
+  --bg-canvas: #0b1319;
+  --bg-surface: #121d26;
+  --bg-muted: #182733;
+  --bg-sidebar: #0e1820;
+  --text-primary: #f1f6f9;
+  --text-secondary: #a8bac7;
+  --text-muted: #7d92a1;
+  --border-subtle: #20313f;
+  --border-strong: #2f4659;
+  --brand-primary: #14b8a6;
+  --brand-primary-hover: #2dd4bf;
+  --brand-soft: #103234;
+  --brand-deep: #0f2735;
+  --brand-deep-2: #173b4f;
+  --accent-lime: #22321b;
+  --accent-mint: #123330;
+  --accent-rose: #3a1d24;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * Native <dialog> defaults.
+ * Kept inside @layer base so Tailwind utility classes on the element
+ * (bg, border, max-width, display) take precedence. Unlayered rules here
+ * previously overrode them, making dialogs transparent and full-width.
+ */
+@layer base {
+  /* Pin sr-only text to its containing block's origin so it can't widen the
+     page when it sits inside a horizontally scrolled list. */
+  .sr-only {
+    top: 0;
+    left: 0;
+  }
+  /* Tables ignore width:1px; render screen-reader tables as clipped blocks. */
+  table.sr-only {
+    display: block;
+  }
+
+  dialog {
+    padding: 0;
+    border: none;
+    background-color: var(--bg-surface);
+    color: var(--text-primary);
+  }
+
+  dialog:modal {
+    overscroll-behavior: contain;
+    margin: auto;
+    max-height: calc(100dvh - 2rem);
+  }
+
+  dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background: rgba(9, 20, 28, 0.6);
+    backdrop-filter: blur(4px);
+  }
+
+  dialog[data-drawer="right"]:modal {
+    margin: 0 0 0 auto;
+    height: 100dvh;
+    max-height: 100dvh;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@keyframes dialog-fade-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes drawer-slide-in {
+  from { transform: translateX(24px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+dialog[open]:not([data-drawer]) {
+  animation: dialog-fade-in 160ms ease-out;
+}
+
+dialog[open][data-drawer="right"] {
+  animation: drawer-slide-in 200ms ease-out;
+}
+
+/* High-contrast accessible focus ring */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2.5px solid var(--brand-primary);
+  outline-offset: 2px;
+}
+
+/* Subtle diagonal stripe background for chart capsule tracks */
+.capsule-track-stripe {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(148, 163, 184, 0.14),
+    rgba(148, 163, 184, 0.14) 4px,
+    transparent 4px,
+    transparent 8px
+  );
+}
+
+.dark .capsule-track-stripe {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(148, 163, 184, 0.08),
+    rgba(148, 163, 184, 0.08) 4px,
+    transparent 4px,
+    transparent 8px
+  );
+}
+
+/* Visually hidden utility */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Shared form & button primitives (components layer: utilities win)  */
+/* ------------------------------------------------------------------ */
+@layer components {
+  .field {
+    display: block;
+    width: 100%;
+    height: 2.5rem;
+    border-radius: 0.75rem;
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-surface);
+    padding-inline: 0.75rem;
+    font-size: 0.875rem;
+    color: var(--text-primary);
+    transition: border-color 120ms ease, box-shadow 120ms ease;
+  }
+  .field::placeholder {
+    color: var(--text-muted);
+  }
+  .field:hover:not(:disabled) {
+    border-color: var(--border-strong);
+  }
+  .field:focus {
+    outline: none;
+    border-color: var(--brand-primary);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-primary) 22%, transparent);
+  }
+  .field:disabled {
+    background-color: var(--bg-muted);
+    color: var(--text-muted);
+    cursor: not-allowed;
+  }
+  textarea.field {
+    resize: vertical;
+    line-height: 1.45;
+  }
+
+  .btn-primary,
+  .btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    border-radius: 9999px;
+    font-weight: 600;
+    transition: background-color 120ms ease, opacity 120ms ease;
+  }
+  .btn-primary {
+    background-color: var(--brand-primary);
+    color: #fff;
+  }
+  .btn-primary:hover:not(:disabled) {
+    background-color: var(--brand-primary-hover);
+  }
+  .btn-secondary {
+    border: 1px solid var(--border-strong);
+    background-color: var(--bg-surface);
+    color: var(--text-primary);
+  }
+  .btn-secondary:hover:not(:disabled) {
+    background-color: var(--bg-muted);
+  }
+  .btn-primary:disabled,
+  .btn-secondary:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 9999px;
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-surface);
+    padding: 0.25rem 0.75rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+    transition: border-color 120ms ease, background-color 120ms ease;
+  }
+  .chip:hover {
+    border-color: var(--brand-primary);
+    color: var(--text-primary);
+  }
+  .chip-on {
+    border-color: var(--brand-primary);
+    background-color: var(--brand-soft);
+    color: var(--brand-primary);
+    font-weight: 600;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Accessibility preferences (toggled on <html> from Settings)         */
+/* ------------------------------------------------------------------ */
+@layer base {
+  html.text-large {
+    font-size: 112.5%;
+  }
+
+  /* !important: the token defaults on :root / .dark are unlayered and would otherwise win. */
+  html.high-contrast {
+    --text-secondary: #2c3a45 !important;
+    --text-muted: #45535e !important;
+    --border-subtle: #9fb0bd !important;
+    --border-strong: #5f7382 !important;
+  }
+
+  html.high-contrast.dark {
+    --text-secondary: #dbe6ee !important;
+    --text-muted: #b9c8d3 !important;
+    --border-subtle: #4a6274 !important;
+    --border-strong: #7f97a8 !important;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Dropdowns: one consistent chevron with room to breathe. Unlayered so */
+/* it wins over padding utilities that would push text under the arrow. */
+/* ------------------------------------------------------------------ */
+select:not([multiple]):not([size]) {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%2364748b' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 8l4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.7rem center;
+  background-size: 1rem 1rem;
+  padding-right: 2.25rem;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.dark select:not([multiple]):not([size]) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%2394a3b8' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 8l4 4 4-4'/%3E%3C/svg%3E");
+}
+select:disabled {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+select::-ms-expand {
+  display: none;
 }
