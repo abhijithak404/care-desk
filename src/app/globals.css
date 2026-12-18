@@ -315,3 +315,128 @@ select:disabled {
 select::-ms-expand {
   display: none;
 }
+
+/* ------------------------------------------------------------------ */
+/* CareDesk Patient (mobile app) — scoped tokens                       */
+/* Calm teal + deep ocean, pastel tiles. Light, dark, high contrast.   */
+/* ------------------------------------------------------------------ */
+.pa {
+  --pa-bg: #f3f7f6;
+  --pa-surface: #ffffff;
+  --pa-surface-2: #edf3f1;
+  --pa-border: #dfe8e5;
+  --pa-border-strong: #c5d4d0;
+  --pa-text: #102523;
+  --pa-text-2: #4a5f5c;
+  --pa-text-3: #6f8481;
+  --pa-primary: #0d7f71;
+  --pa-primary-press: #0a6a5e;
+  --pa-on-primary: #ffffff;
+  --pa-primary-soft: #dff2ee;
+  --pa-primary-ink: #0a5d53;
+  --pa-ocean: #15394a;
+  --pa-ocean-2: #1e5168;
+  --pa-on-ocean: #eaf6f4;
+  --pa-tint-mint: #dcf2ec;
+  --pa-ink-mint: #0b6457;
+  --pa-tint-sky: #e0eefb;
+  --pa-ink-sky: #1c5a92;
+  --pa-tint-lilac: #ebe6fa;
+  --pa-ink-lilac: #5641a3;
+  --pa-tint-peach: #fce8da;
+  --pa-ink-peach: #9a4a1b;
+  --pa-tint-lemon: #f5f0d3;
+  --pa-ink-lemon: #6d5d0d;
+  --pa-warn-bg: #fff4d6;
+  --pa-warn: #8a5a00;
+  --pa-danger-bg: #ffe5e9;
+  --pa-danger: #b4123a;
+  --pa-success-bg: #daf5e8;
+  --pa-success: #05704f;
+  --pa-shadow: 0 1px 2px rgba(16, 37, 35, 0.05), 0 6px 20px rgba(16, 37, 35, 0.06);
+  --pa-shadow-lg: 0 10px 40px rgba(16, 37, 35, 0.16);
+  --pa-focus: #0d7f71;
+  color: var(--pa-text);
+  background: var(--pa-bg);
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+}
+.pa.pa-dark {
+  color-scheme: dark;
+  --pa-bg: #0a1513;
+  --pa-surface: #111f1d;
+  --pa-surface-2: #182a27;
+  --pa-border: #223834;
+  --pa-border-strong: #31504a;
+  --pa-text: #e8f2f0;
+  --pa-text-2: #a6bbb7;
+  --pa-text-3: #7f9591;
+  --pa-primary: #35c2ad;
+  --pa-primary-press: #5cd3c1;
+  --pa-on-primary: #04211d;
+  --pa-primary-soft: #133430;
+  --pa-primary-ink: #84e2d3;
+  --pa-ocean: #0f2c38;
+  --pa-ocean-2: #17414f;
+  --pa-on-ocean: #e3f4f1;
+  --pa-tint-mint: #13332e;
+  --pa-ink-mint: #8be0d1;
+  --pa-tint-sky: #142a3d;
+  --pa-ink-sky: #9ccaf3;
+  --pa-tint-lilac: #221d3a;
+  --pa-ink-lilac: #c4b6f5;
+  --pa-tint-peach: #36231a;
+  --pa-ink-peach: #f6bb93;
+  --pa-tint-lemon: #2d2a15;
+  --pa-ink-lemon: #e8d98a;
+  --pa-warn-bg: #33270b;
+  --pa-warn: #f3c969;
+  --pa-danger-bg: #3a1620;
+  --pa-danger: #ff9bb0;
+  --pa-success-bg: #10301f;
+  --pa-success: #7fe0b0;
+  --pa-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 20px rgba(0, 0, 0, 0.25);
+  --pa-shadow-lg: 0 10px 40px rgba(0, 0, 0, 0.5);
+  --pa-focus: #35c2ad;
+}
+.pa.pa-hc {
+  --pa-text-2: #233634;
+  --pa-text-3: #33504c;
+  --pa-border: #8fa7a2;
+  --pa-border-strong: #4d6a65;
+  --pa-primary: #075e53;
+  --pa-primary-ink: #053f38;
+}
+.pa.pa-dark.pa-hc {
+  --pa-text-2: #dbe9e6;
+  --pa-text-3: #c3d6d2;
+  --pa-border: #5f807a;
+  --pa-border-strong: #8fb3ac;
+  --pa-primary: #5fe0cc;
+  --pa-primary-ink: #b6f3e9;
+}
+.pa.pa-bold { font-weight: 500; }
+.pa.pa-bold :where(p, span, li, label) { font-weight: 500; }
+.pa :focus-visible { outline: 2px solid var(--pa-focus); outline-offset: 2px; }
+.pa .pa-scroll { scrollbar-width: none; overscroll-behavior: contain; }
+.pa .pa-scroll::-webkit-scrollbar { display: none; }
+.pa.pa-reduce-motion *, .pa.pa-reduce-motion *::before, .pa.pa-reduce-motion *::after {
+  animation-duration: 1ms !important;
+  transition-duration: 1ms !important;
+}
+@keyframes pa-sheet-in { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes pa-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pa-pop { 0% { transform: scale(0.6); opacity: 0; } 70% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }
+@keyframes pa-pulse-ring { 0% { box-shadow: 0 0 0 0 rgba(53, 194, 173, 0.45); } 100% { box-shadow: 0 0 0 14px rgba(53, 194, 173, 0); } }
+@keyframes pa-slide-in { from { transform: translateX(24px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+@keyframes pa-shimmer { 0% { background-position: -200px 0; } 100% { background-position: 200px 0; } }
+.pa .pa-anim-sheet { animation: pa-sheet-in 280ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.pa .pa-anim-fade { animation: pa-fade-in 200ms ease-out; }
+.pa .pa-anim-pop { animation: pa-pop 420ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.pa .pa-anim-pulse { animation: pa-pulse-ring 1.8s ease-out infinite; }
+.pa .pa-anim-screen { animation: pa-slide-in 240ms ease-out; }
+.pa .pa-skeleton {
+  background: linear-gradient(90deg, var(--pa-surface-2) 0, var(--pa-border) 60px, var(--pa-surface-2) 120px);
+  background-size: 400px 100%;
+  animation: pa-shimmer 1.2s linear infinite;
+}

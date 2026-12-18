@@ -238,6 +238,12 @@ export interface QueueEntry {
   /** Manual position override within the doctor's waiting list (lower first) */
   position?: number;
   arrivedLate?: boolean;
+  /** Patient app: the desk asked the patient to go in ("Please proceed to Room 2"). */
+  calledAt?: string;
+  /** Patient app: the patient stepped out of the waiting room and stays in the queue. */
+  away?: boolean;
+  /** How the patient checked in from the app. */
+  checkInMethod?: 'button' | 'qr' | 'location';
 }
 
 export interface ClinicNotification {

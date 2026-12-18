@@ -17,6 +17,7 @@ import {
   AuditLogEntry,
   Broadcast,
   ChatMessage,
+  PrescriptionItem,
   ClinicHoliday,
   ClinicNotification,
   ClinicReport,
@@ -49,6 +50,9 @@ import {
   DEFAULT_PREFERENCES,
   INITIAL_APPOINTMENT_TYPES,
   INITIAL_APPOINTMENTS,
+  FAMILY_APPOINTMENTS,
+  FAMILY_CONSULTATIONS,
+  FAMILY_PATIENTS,
   INITIAL_CONSULTATIONS,
   INITIAL_CONVERSATIONS,
   INITIAL_DOCTORS,
@@ -225,6 +229,54 @@ export const LEAVE_TYPE_LABEL: Record<LeaveType, string> = {
 /* Context shape                                                       */
 /* ------------------------------------------------------------------ */
 
+
+/* ------------------------------------------------------------------ */
+/* Patient app actions                                                 */
+/* ------------------------------------------------------------------ */
+
+export interface PatientBookInput {
+  patientId: string;
+  doctorId: string;
+  date: string;
+  startTime: string;
+  type: Appointment['type'];
+  reason: string;
+  /** Symptoms, special needs, interpreter, wheelchair… shown to staff. */
+  notes?: string;
+  /** Name of the person who booked (a caregiver may book for a dependent). */
+  bookedBy: string;
+  rescheduledFromId?: string;
+}
+
+export interface PatientAppActions {
+  book: (input: PatientBookInput) => BookingResult;
+  reschedule: (appointmentId: string, next: { date: string; startTime: string }, by: string) => BookingResult;
+  cancel: (appointmentId: string, reason: string, by: string) => Result & { late?: boolean };
+  /** "I've arrived": puts the patient on the live queue board. */
+  checkIn: (appointmentId: string, method: 'button' | 'qr' | 'location', by: string, answers?: string) => Result & { tokenNo?: string };
+  /** Patient stepped out of the waiting room (or came back). */
+  setAway: (appointmentId: string, away: boolean, by: string) => void;
+  /** Starts a conversation, or replies in one, as the patient. */
+  message: (input: { conversationId?: string; patientId: string; subject?: string; topic?: Conversation['topic']; body: string; attachments?: ChatMessage['attachments']; appointmentId?: string; by: string }) => Conversation | null;
+  markConversationSeen: (conversationId: string) => void;
+  rate: (appointmentId: string, rating: number, tags: string[], comment: string, by: string) => void;
+  updateProfile: (patientId: string, patch: Partial<Pick<Patient, 'fullName' | 'email' | 'address' | 'bloodGroup' | 'allergies' | 'chronicConditions' | 'emergencyContactName' | 'emergencyContactPhone' | 'preferredLanguage' | 'phone' | 'dob' | 'sex'>>, by: string) => void;
+  setConsent: (patientId: string, type: ConsentType, granted: boolean, by: string) => void;
+  addDependent: (input: { guardianId: string; fullName: string; dob: string; sex: Patient['sex']; allergies: string[]; chronicConditions: string[]; bloodGroup?: string }) => Patient;
+  joinWaitlist: (input: { patientId: string; doctorId: string; from: string; to: string; note?: string }) => void;
+  requestRefill: (input: { patientId: string; medicines: string[]; doctorName: string; by: string }) => Conversation | null;
+  /* Demo controls: what the clinic does next, so the phone reacts live. */
+  demo: {
+    callPatient: (appointmentId: string) => void;
+    startVisit: (appointmentId: string) => void;
+    completeVisit: (appointmentId: string) => ConsultationRecord | null;
+    shareReport: (patientId: string) => ClinicReport | null;
+    replyToPatient: (patientId: string) => void;
+    announceDelay: (doctorId: string, minutes: number) => void;
+    clinicCancel: (appointmentId: string) => void;
+  };
+}
+
 interface ClinicContextValue {
   today: string;
   user: StaffUser | null;
@@ -312,6 +364,9 @@ interface ClinicContextValue {
   endDoctorBreak: (doctorId: string) => void;
   simulateMobileArrival: () => void;
   simulateMobileBooking: () => void;
+
+  /* Patient app (actions taken by a patient or caregiver on their phone) */
+  patientApp: PatientAppActions;
 
   /* Patients */
   registerPatient: (input: RegisterPatientInput) => Patient;
@@ -447,6 +502,16 @@ function initial<K extends keyof Snapshot>(key: K, fallback: Snapshot[K]): () =>
   return () => (readSnapshot()?.[key] as Snapshot[K] | undefined) ?? fallback;
 }
 
+/** Snapshot list plus any seed records it is missing (new demo records added after the snapshot was saved). */
+function initialMerged<K extends 'patients' | 'appointments' | 'consultations'>(key: K, base: Snapshot[K], extra: Snapshot[K]): () => Snapshot[K] {
+  return () => {
+    const saved = readSnapshot()?.[key] as Snapshot[K] | undefined;
+    const list = (saved ?? base) as { id: string }[];
+    const ids = new Set(list.map((x) => x.id));
+    return [...list, ...(extra as { id: string }[]).filter((x) => !ids.has(x.id))] as Snapshot[K];
+  };
+}
+
 function readInitialUser(): StaffUser | null {
   if (typeof window === 'undefined') return null;
   try {
@@ -525,8 +590,8 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
 
   const [staff, setStaff] = useState<StaffMember[]>(initial('staff', INITIAL_STAFF));
   const [allDoctors, setDoctors] = useState<Doctor[]>(initial('doctors', INITIAL_DOCTORS));
-  const [patients, setPatients] = useState<Patient[]>(initial('patients', INITIAL_PATIENTS));
-  const [appointments, setAppointments] = useState<Appointment[]>(initial('appointments', INITIAL_APPOINTMENTS));
+  const [patients, setPatients] = useState<Patient[]>(initialMerged('patients', INITIAL_PATIENTS, FAMILY_PATIENTS));
+  const [appointments, setAppointments] = useState<Appointment[]>(initialMerged('appointments', INITIAL_APPOINTMENTS, FAMILY_APPOINTMENTS));
   const [queue, setQueue] = useState<QueueEntry[]>(initial('queue', INITIAL_QUEUE));
   const [rawNotifications, setNotifications] = useState<ClinicNotification[]>(
     initial('notifications', INITIAL_NOTIFICATIONS.map((n) => ({ ...n, date: TODAY })))
@@ -545,7 +610,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [medicines, setMedicines] = useState<Medicine[]>(initial('medicines', INITIAL_FORMULARY));
   const [consultations, setConsultations] = useState<ConsultationRecord[]>(
-    initial('consultations', INITIAL_CONSULTATIONS)
+    initialMerged('consultations', INITIAL_CONSULTATIONS, FAMILY_CONSULTATIONS)
   );
   const [settings, setSettings] = useState<ClinicSettings>(initial('settings', INITIAL_SETTINGS));
   const [appointmentTypes, setAppointmentTypes] = useState<AppointmentTypeConfig[]>(
@@ -3040,8 +3105,8 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
     snapshotCache = null;
     setStaff(INITIAL_STAFF);
     setDoctors(INITIAL_DOCTORS);
-    setPatients(INITIAL_PATIENTS);
-    setAppointments(INITIAL_APPOINTMENTS);
+    setPatients([...INITIAL_PATIENTS, ...FAMILY_PATIENTS]);
+    setAppointments([...INITIAL_APPOINTMENTS, ...FAMILY_APPOINTMENTS]);
     setQueue(INITIAL_QUEUE);
     setNotifications(INITIAL_NOTIFICATIONS.map((n) => ({ ...n, date: TODAY })));
     setConversations(INITIAL_CONVERSATIONS);
@@ -3052,7 +3117,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
     setWaitlist(INITIAL_WAITLIST);
     setAuditLogs(INITIAL_AUDIT_LOGS.map((l) => ({ ...l, date: TODAY })));
     setMedicines(INITIAL_FORMULARY);
-    setConsultations(INITIAL_CONSULTATIONS);
+    setConsultations([...INITIAL_CONSULTATIONS, ...FAMILY_CONSULTATIONS]);
     setSettings(INITIAL_SETTINGS);
     setAppointmentTypes(INITIAL_APPOINTMENT_TYPES);
     setHolidays(INITIAL_HOLIDAYS);
@@ -3105,6 +3170,369 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
     },
     [appendAudit, pushToast, rolePermissions, user]
   );
+
+
+  /* ---------------------------------------------------------------- */
+  /* Patient app                                                      */
+  /* Actions a patient (or caregiver) takes on their phone. They do   */
+  /* not need a staff login, never raise staff toasts, and notify the */
+  /* desk the same way a real app booking would.                      */
+  /* ---------------------------------------------------------------- */
+
+  const patientApp = useMemo<PatientAppActions>(() => {
+    const isLate = (a: Appointment) => minutesUntil(a.date, a.startTime) < settings.cancellationCutoffMin;
+    const book: PatientAppActions['book'] = (input) => {
+      const patient = patients.find((p) => p.id === input.patientId);
+      const doctor = allDoctors.find((d) => d.id === input.doctorId);
+      if (!patient || !doctor) return { ok: false, error: 'Something went wrong. Please try again.' };
+      if (!doctor.acceptsOnlineBooking) return { ok: false, error: `${doctor.name} doesn’t take app bookings. Call the clinic to book.` };
+      const type = appointmentTypes.find((t) => t.name === input.type);
+      const durationMin = type?.durationMin ?? doctor.slotMinutes ?? 20;
+      const check = validateSlot({ patientId: patient.id, doctorId: doctor.id, date: input.date, startTime: input.startTime, durationMin }, false);
+      if (check.error) return { ok: false, error: check.error, conflictWith: check.conflictWith };
+      const apt: Appointment = {
+        id: uid('apt'),
+        date: input.date,
+        patientId: patient.id,
+        patientName: patient.fullName,
+        patientAge: patient.age,
+        patientPhone: patient.phone,
+        doctorId: doctor.id,
+        doctorName: doctor.name,
+        type: input.type,
+        startTime: input.startTime,
+        durationMin,
+        status: 'confirmed',
+        source: 'app',
+        reason: input.reason || input.type,
+        tokenNo: nextToken(appointments),
+        priority: 'normal',
+        isFirstVisit: !appointments.some((a) => a.patientId === patient.id && a.status === 'completed'),
+        staffNotes: input.notes || undefined,
+        rescheduledFromId: input.rescheduledFromId,
+        events: [{ at: stamp(), label: `Booked via patient app${input.bookedBy !== patient.fullName ? ` by ${input.bookedBy}` : ''}`, actor: input.bookedBy }],
+      };
+      setAppointments((prev) => [...prev, apt]);
+      notify({
+        type: 'booking',
+        title: `New app booking: ${patient.fullName}`,
+        body: `${input.date === TODAY ? 'Today' : formatDateShort(input.date)} ${input.startTime} with ${doctor.name} · ${apt.reason}`,
+        link: `/calendar?date=${input.date}`,
+        doctorId: doctor.id,
+      });
+      return { ok: true, appointment: apt };
+    };
+
+    const reschedule: PatientAppActions['reschedule'] = (appointmentId, next, by) => {
+      const previous = appointments.find((a) => a.id === appointmentId);
+      if (!previous) return { ok: false, error: 'Appointment not found.' };
+      if (['completed', 'cancelled', 'no_show', 'in_consultation'].includes(previous.status)) {
+        return { ok: false, error: 'This appointment can’t be moved any more.' };
+      }
+      const check = validateSlot(
+        { patientId: previous.patientId, doctorId: previous.doctorId, date: next.date, startTime: next.startTime, durationMin: previous.durationMin, excludeId: previous.id },
+        false
+      );
+      if (check.error) return { ok: false, error: check.error, conflictWith: check.conflictWith };
+      const late = isLate(previous);
+      const moved = addEvent(
+        { ...previous, date: next.date, startTime: next.startTime, status: 'confirmed' },
+        `Rescheduled in patient app from ${formatDateShort(previous.date)} ${previous.startTime}${late ? ' (inside the late-change window)' : ''}`,
+        by
+      );
+      setAppointments((prev) => prev.map((a) => (a.id === appointmentId ? moved : a)));
+      setQueue((prev) => prev.filter((q) => q.appointmentId !== appointmentId));
+      notify({
+        type: 'booking',
+        title: `Rescheduled in app: ${previous.patientName}`,
+        body: `${formatDateShort(previous.date)} ${previous.startTime} → ${next.date === TODAY ? 'today' : formatDateShort(next.date)} ${next.startTime} with ${previous.doctorName}${late ? ' · late change' : ''}`,
+        link: `/calendar?date=${next.date}`,
+        doctorId: previous.doctorId,
+      });
+      return { ok: true, appointment: moved };
+    };
+
+    const cancel: PatientAppActions['cancel'] = (appointmentId, reason, by) => {
+      const previous = appointments.find((a) => a.id === appointmentId);
+      if (!previous) return { ok: false, error: 'Appointment not found.' };
+      if (['completed', 'cancelled', 'no_show', 'in_consultation'].includes(previous.status)) {
+        return { ok: false, error: 'This appointment can no longer be cancelled.' };
+      }
+      const late = isLate(previous);
+      setAppointments((prev) =>
+        prev.map((a) =>
+          a.id === appointmentId
+            ? addEvent({ ...a, status: 'cancelled', cancelledReason: `Patient: ${reason}`, isLateCancellation: late }, `Cancelled in patient app — ${reason}${late ? ' (late cancellation)' : ''}`, by)
+            : a
+        )
+      );
+      setQueue((prev) => prev.filter((q) => q.appointmentId !== appointmentId));
+      notify({
+        type: 'cancellation',
+        title: `Cancelled in app: ${previous.patientName}`,
+        body: `${previous.date === TODAY ? 'Today' : formatDateShort(previous.date)} ${previous.startTime} with ${previous.doctorName} · ${reason}${late ? ' · late' : ''}. Slot is free again.`,
+        link: `/calendar?date=${previous.date}`,
+        doctorId: previous.doctorId,
+      });
+      return { ok: true, late };
+    };
+
+    const checkIn: PatientAppActions['checkIn'] = (appointmentId, method, by, answers) => {
+      const apt = appointments.find((a) => a.id === appointmentId);
+      if (!apt) return { ok: false, error: 'Appointment not found.' };
+      if (apt.date !== TODAY) return { ok: false, error: 'You can check in on the day of your visit.' };
+      if (!['scheduled', 'confirmed'].includes(apt.status)) {
+        return apt.status === 'waiting' || apt.status === 'checked_in'
+          ? { ok: true, tokenNo: apt.tokenNo }
+          : { ok: false, error: 'Check-in is closed for this appointment.' };
+      }
+      const arrived = nowHHMM();
+      const late = minutesUntil(apt.date, apt.startTime) < -settings.lateArrivalMin;
+      const updated = addEvent(
+        { ...apt, status: 'waiting', arrivedAt: arrived, waitMinutes: 0, arrivedLate: late || undefined, staffNotes: answers ? [apt.staffNotes, `Pre-check-in: ${answers}`].filter(Boolean).join('\n') : apt.staffNotes },
+        `Checked in via patient app (${method === 'qr' ? 'QR at entrance' : method === 'location' ? 'near the clinic' : 'I’ve arrived'})`,
+        by
+      );
+      setAppointments((prev) => prev.map((a) => (a.id === appointmentId ? updated : a)));
+      setQueue((prev) => [
+        ...prev.filter((q) => q.appointmentId !== appointmentId),
+        { ...queueEntryFor(updated, arrived, 'waiting', late), source: 'app', checkInMethod: method },
+      ]);
+      notify({
+        type: 'arrival',
+        title: `Mobile check-in: ${apt.patientName}`,
+        body: `${apt.tokenNo} for ${apt.doctorName} · ${method === 'qr' ? 'scanned the entrance QR' : 'tapped “I’ve arrived”'}${answers ? ' · pre-visit form filled' : ''}.`,
+        link: '/queue',
+        doctorId: apt.doctorId,
+      });
+      return { ok: true, tokenNo: apt.tokenNo };
+    };
+
+    const setAway: PatientAppActions['setAway'] = (appointmentId, away, by) => {
+      const q = queue.find((x) => x.appointmentId === appointmentId);
+      if (!q) return;
+      setQueue((prev) => prev.map((x) => (x.appointmentId === appointmentId ? { ...x, away } : x)));
+      setAppointments((prev) => prev.map((a) => (a.id === appointmentId ? addEvent(a, away ? 'Stepped out of the waiting room (app)' : 'Back in the waiting room (app)', by) : a)));
+      notify({ type: 'arrival', title: `${q.patientName} ${away ? 'stepped out' : 'is back'}`, body: `${q.tokenNo} · ${away ? 'Still in the queue. They’ll be prompted to return.' : 'Ready when called.'}`, link: '/queue', doctorId: q.doctorId });
+    };
+
+    const message: PatientAppActions['message'] = (input) => {
+      const patient = patients.find((p) => p.id === input.patientId);
+      if (!patient) return null;
+      const text = input.body.trim();
+      if (!text && !input.attachments?.length) return null;
+      const msg: ChatMessage = { id: uid('m'), sender: 'patient', senderName: input.by === patient.fullName ? patient.fullName : `${input.by} (for ${patient.fullName})`, body: text, at: nowHHMM(), date: TODAY, attachments: input.attachments };
+      const existing = input.conversationId ? conversations.find((c) => c.id === input.conversationId) : undefined;
+      let conv: Conversation;
+      if (existing) {
+        conv = { ...existing, status: 'open', unread: true, messages: [...existing.messages, msg] };
+        setConversations((prev) => prev.map((c) => (c.id === existing.id ? conv : c)));
+      } else {
+        conv = {
+          id: uid('conv'),
+          patientId: patient.id,
+          patientName: patient.fullName,
+          subject: input.subject?.trim() || 'Question from the app',
+          topic: input.topic ?? 'General',
+          status: 'open',
+          isUrgent: false,
+          unread: true,
+          appointmentId: input.appointmentId,
+          messages: [msg],
+        };
+        setConversations((prev) => [conv, ...prev]);
+      }
+      notify({ type: 'message', title: `New message: ${patient.fullName}`, body: text.slice(0, 120) || 'Sent an attachment', link: `/messages?c=${conv.id}` });
+      return conv;
+    };
+
+    const rate: PatientAppActions['rate'] = (appointmentId, rating, tags, comment, by) => {
+      const apt = appointments.find((a) => a.id === appointmentId);
+      if (!apt) return;
+      setAppointments((prev) => prev.map((a) => (a.id === appointmentId ? addEvent(a, `Rated ${rating}/5 in app${tags.length ? ` · ${tags.join(', ')}` : ''}${comment ? ` · “${comment}”` : ''}`, by) : a)));
+      notify({ type: 'message', title: `Visit rated ${rating}/5 · ${apt.patientName}`, body: comment || tags.join(', ') || `${apt.doctorName}, ${formatDateShort(apt.date)}`, doctorId: apt.doctorId });
+    };
+
+    const updateProfile: PatientAppActions['updateProfile'] = (patientId, patch, by) => {
+      setPatients((prev) =>
+        prev.map((p) =>
+          p.id === patientId
+            ? { ...p, ...patch, age: patch.dob ? ageFromDob(patch.dob) : p.age, history: [...(p.history ?? []), { at: stamp(), by: `${by} (patient app)`, change: `Updated ${Object.keys(patch).join(', ')}` }] }
+            : p
+        )
+      );
+    };
+
+    const setConsent: PatientAppActions['setConsent'] = (patientId, type, granted, by) => {
+      setPatients((prev) =>
+        prev.map((p) =>
+          p.id === patientId
+            ? {
+                ...p,
+                consents: [...p.consents.filter((c) => c.type !== type), { type, granted, at: TODAY, recordedBy: `${by} (patient app)` }],
+                history: [...(p.history ?? []), { at: stamp(), by: `${by} (patient app)`, change: `${granted ? 'Gave' : 'Withdrew'} ${type.replace('_', ' ')} consent` }],
+              }
+            : p
+        )
+      );
+    };
+
+    const addDependent: PatientAppActions['addDependent'] = (input) => {
+      const guardian = patients.find((p) => p.id === input.guardianId);
+      const dep: Patient = {
+        id: uid('pat'),
+        patientCode: `CD-P${1500 + patients.length}`,
+        fullName: input.fullName.trim(),
+        age: ageFromDob(input.dob),
+        sex: input.sex,
+        phone: guardian?.phone ?? '',
+        email: '',
+        bloodGroup: input.bloodGroup || 'Unknown',
+        allergies: input.allergies,
+        chronicConditions: input.chronicConditions,
+        lastVisit: 'New registration',
+        tags: [ageFromDob(input.dob) < 18 ? 'Pediatric' : 'Registered'],
+        hasAppAccount: false,
+        dob: input.dob,
+        address: guardian?.address,
+        emergencyContactName: guardian ? `${guardian.fullName} (guardian)` : undefined,
+        emergencyContactPhone: guardian?.phone,
+        preferredLanguage: guardian?.preferredLanguage ?? 'English',
+        guardianPatientId: input.guardianId,
+        isActive: true,
+        noShowCount: 0,
+        consents: (['data_storage', 'push', 'record_sharing'] as const).map((type) => ({ type, granted: true, at: TODAY, recordedBy: `${guardian?.fullName ?? 'Guardian'} (patient app)` })),
+        registeredAt: TODAY,
+        history: [{ at: stamp(), by: `${guardian?.fullName ?? 'Guardian'} (patient app)`, change: 'Added as a family member in the patient app' }],
+      };
+      setPatients((prev) => [dep, ...prev]);
+      notify({ type: 'booking', title: `New family member: ${dep.fullName}`, body: `Added by ${guardian?.fullName ?? 'a guardian'} in the patient app (${dep.patientCode}).`, link: `/patients/${dep.id}` });
+      return dep;
+    };
+
+    const joinWaitlist: PatientAppActions['joinWaitlist'] = (input) => {
+      const patient = patients.find((p) => p.id === input.patientId);
+      if (!patient) return;
+      setWaitlist((prev) => [
+        ...prev,
+        { id: uid('wl'), patientId: patient.id, patientName: patient.fullName, doctorId: input.doctorId, preferredFrom: input.from, preferredTo: input.to, note: input.note ? `${input.note} (from app)` : 'Joined from the patient app', status: 'active', createdAt: TODAY },
+      ]);
+      notify({ type: 'booking', title: `Waitlist: ${patient.fullName}`, body: `Wants an earlier slot ${formatDateShort(input.from)}–${formatDateShort(input.to)}.`, link: `/calendar?date=${input.from}&waitlist=1`, doctorId: input.doctorId });
+    };
+
+    const requestRefill: PatientAppActions['requestRefill'] = (input) =>
+      message({
+        patientId: input.patientId,
+        subject: 'Refill request',
+        topic: 'Prescription',
+        body: `Please renew my prescription for ${input.medicines.join(', ')} (from ${input.doctorName}).`,
+        by: input.by,
+      });
+
+    /* ---- demo controls ---- */
+    const queueOf = (appointmentId: string) => queue.find((q) => q.appointmentId === appointmentId);
+    const demo: PatientAppActions['demo'] = {
+      callPatient: (appointmentId) => {
+        const q = queueOf(appointmentId);
+        if (!q) return;
+        setQueue((prev) => {
+          const me = prev.find((x) => x.id === q.id)!;
+          const rest = prev.filter((x) => x.id !== q.id);
+          const firstIdx = rest.findIndex((x) => x.doctorId === q.doctorId && x.state === 'waiting');
+          const called = { ...me, calledAt: nowHHMM(), away: false, position: 0 };
+          if (firstIdx === -1) return [...rest, called];
+          return [...rest.slice(0, firstIdx), called, ...rest.slice(firstIdx)];
+        });
+        setAppointments((prev) => prev.map((a) => (a.id === appointmentId ? addEvent(a, `Called to ${q.room}`, actorName) : a)));
+      },
+      startVisit: (appointmentId) => {
+        const q = queueOf(appointmentId);
+        const doc = allDoctors.find((d) => d.id === (q?.doctorId ?? appointments.find((a) => a.id === appointmentId)?.doctorId));
+        setQueue((prev) => prev.map((x) => (x.appointmentId === appointmentId ? { ...x, state: 'in_consultation' } : x)));
+        setAppointments((prev) => prev.map((a) => (a.id === appointmentId ? addEvent({ ...a, status: 'in_consultation', consultStartedAt: Date.now() }, 'Called in', actorName) : a)));
+        if (doc) setDoctors((prev) => prev.map((d) => (d.id === doc.id ? { ...d, status: 'in_consult' } : d)));
+      },
+      completeVisit: (appointmentId) => {
+        const apt = appointments.find((a) => a.id === appointmentId);
+        if (!apt) return null;
+        const existing = consultations.find((c) => c.appointmentId === appointmentId);
+        const sample: PrescriptionItem[] = [
+          { id: uid('rx'), medicineId: 'med-montelukast-10', name: 'Montelukast 10', generic: 'Montelukast', form: 'Tablet', strength: '10 mg', dose: '1', frequency: 'HS', timing: 'At bedtime', durationDays: 14, quantity: '14 tablets', instructions: 'Every night before sleep' },
+          { id: uid('rx'), medicineId: 'med-cetirizine-10', name: 'Cetirizine 10', generic: 'Cetirizine', form: 'Tablet', strength: '10 mg', dose: '1', frequency: 'OD', timing: 'After food', durationDays: 5, quantity: '5 tablets', instructions: 'After dinner. May cause drowsiness.' },
+        ];
+        const record: ConsultationRecord = {
+          ...(existing ?? {
+            id: uid('cons'),
+            appointmentId,
+            patientId: apt.patientId,
+            patientName: apt.patientName,
+            doctorId: apt.doctorId,
+            doctorName: apt.doctorName,
+            tokenNo: apt.tokenNo,
+            chiefComplaint: apt.reason,
+            examinationNotes: 'Chest: mild wheeze on forced expiry. Throat: mild congestion.',
+            vitals: { bp: '118/76', pulse: '76', tempC: '36.8', spo2: '98', weightKg: '74' },
+            labOrders: ['Complete blood count'],
+            privateRemarks: '',
+            version: 1,
+          }),
+          diagnoses: existing?.diagnoses.length ? existing.diagnoses : ['Allergic cough'],
+          prescription: existing?.prescription.length ? existing.prescription : sample,
+          advice: existing?.advice || 'Avoid dust and cold drinks for a week. Use the inhaler only when you feel breathless. Message us if the cough gets worse.',
+          followUpDays: existing?.followUpDays ?? 14,
+          status: 'finalized',
+          updatedAt: nowHHMM(),
+          finalizedAt: nowHHMM(),
+          finalizedDate: TODAY,
+        };
+        setConsultations((prev) => [...prev.filter((c) => c.id !== record.id), record]);
+        setAppointments((prev) => prev.map((a) => (a.id === appointmentId ? addEvent({ ...a, status: 'completed', consultMinutes: a.consultStartedAt ? Math.max(1, Math.round((Date.now() - a.consultStartedAt) / 60000)) : a.durationMin }, 'Visit completed · summary shared to app', apt.doctorName) : a)));
+        setQueue((prev) => prev.map((x) => (x.appointmentId === appointmentId ? { ...x, state: 'done' } : x)));
+        setDoctors((prev) => prev.map((d) => (d.id === apt.doctorId ? { ...d, status: 'available' } : d)));
+        return record;
+      },
+      shareReport: (patientId) => {
+        const patient = patients.find((p) => p.id === patientId);
+        if (!patient) return null;
+        const pending = reports.find((r) => r.patientId === patientId && !r.visibleToPatient);
+        if (pending) {
+          const shared = { ...pending, visibleToPatient: true, status: 'shared' as const, notes: pending.notes || 'Results are within the normal range.' };
+          setReports((prev) => prev.map((r) => (r.id === pending.id ? shared : r)));
+          return shared;
+        }
+        const report: ClinicReport = {
+          id: uid('rpt'), patientId, patientName: patient.fullName, title: 'Complete blood count', type: 'Lab', reportDate: TODAY,
+          fileName: 'cbc-report.pdf', fileType: 'pdf', sizeKb: 236, uploadedBy: 'Nisha Thomas, RN', uploadedAt: TODAY, orderedBy: 'Dr. Ananya Rao',
+          visibleToPatient: true, status: 'shared', notes: 'All values within the normal range. No action needed.',
+        };
+        setReports((prev) => [report, ...prev]);
+        return report;
+      },
+      replyToPatient: (patientId) => {
+        const conv = conversations.find((c) => c.patientId === patientId && c.status === 'open') ?? conversations.find((c) => c.patientId === patientId);
+        if (!conv) return;
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === conv.id
+              ? { ...c, unread: false, assignedTo: c.assignedTo ?? 'Kavya Hegde', messages: [...c.messages, { id: uid('m'), sender: 'staff', senderName: 'Kavya Hegde', body: 'Thanks for your message. The doctor has seen it — yes, that’s fine. We’ll see you at your visit.', at: nowHHMM(), date: TODAY }] }
+              : c
+          )
+        );
+      },
+      announceDelay: (doctorId, minutes) => {
+        setDoctors((prev) => prev.map((d) => (d.id === doctorId ? { ...d, delayMinutes: minutes, delayReason: minutes ? 'An earlier consultation is taking longer' : undefined } : d)));
+        if (minutes) notify({ type: 'delay', title: `Delay announced · ${minutes}m`, body: 'Waiting patients were told in the app.', link: '/queue', doctorId });
+      },
+      clinicCancel: (appointmentId) => {
+        const apt = appointments.find((a) => a.id === appointmentId);
+        if (!apt) return;
+        setAppointments((prev) => prev.map((a) => (a.id === appointmentId ? addEvent({ ...a, status: 'cancelled', cancelledReason: 'Doctor unavailable' }, 'Cancelled by clinic — Doctor unavailable', actorName) : a)));
+        setQueue((prev) => prev.filter((q) => q.appointmentId !== appointmentId));
+      },
+    };
+
+    return { book, reschedule, cancel, checkIn, setAway, message, markConversationSeen: () => {}, rate, updateProfile, setConsent, addDependent, joinWaitlist, requestRefill, demo };
+  }, [actorName, allDoctors, appointmentTypes, appointments, consultations, conversations, notify, patients, queue, queueEntryFor, reports, settings.cancellationCutoffMin, settings.lateArrivalMin, validateSlot]);
 
   const value: ClinicContextValue = {
     today: TODAY,
@@ -3168,6 +3596,7 @@ export function ClinicProvider({ children }: { children: React.ReactNode }) {
     endDoctorBreak,
     simulateMobileArrival,
     simulateMobileBooking,
+    patientApp,
     registerPatient,
     updatePatient,
     setPatientActive,

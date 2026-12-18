@@ -126,6 +126,8 @@ interface BillingContextValue {
   cancelPaymentLink: (linkId: string) => void;
   /** Demo: the patient pays through the gateway. Records an online payment and sends a receipt. */
   simulateLinkPayment: (linkId: string) => Result;
+  /** Patient app: the patient pays the balance in the app (UPI or card through the gateway). */
+  payInApp: (invoiceId: string, method: 'upi' | 'card', payer: string) => Result & { payment?: Payment };
   updateBillingSettings: (patch: Partial<BillingSettings>) => void;
 }
 
@@ -793,6 +795,39 @@ export function BillingProvider({ children }: { children: React.ReactNode }) {
     [billingSettings.paymentGateway, billingSettings.receiptPrefix, logAudit, money, paymentLinks, payments, pushToast, rowMap, sendToPatient]
   );
 
+
+  const payInApp = useCallback(
+    (invoiceId: string, method: 'upi' | 'card', payer: string): Result & { payment?: Payment } => {
+      const row = rowMap.get(invoiceId);
+      if (!row) return { ok: false, error: 'Bill not found.' };
+      if (row.invoice.lifecycle !== 'issued') return { ok: false, error: 'This bill can’t be paid in the app.' };
+      const amount = round2(row.totals.balance);
+      if (!(amount > 0)) return { ok: false, error: 'This bill is already paid.' };
+      const payment: Payment = {
+        id: uid('pay'),
+        invoiceId,
+        amount,
+        method: 'online',
+        reference: `pay_${Math.random().toString(36).slice(2, 12)}`,
+        date: TODAY,
+        time: nowHHMM(),
+        receivedBy: `${billingSettings.paymentGateway} (patient app)`,
+        receivedById: 'gateway',
+        kind: 'payment',
+        note: `Paid in the patient app by ${method === 'upi' ? 'UPI' : 'card'}${payer !== row.invoice.patientName ? ` (by ${payer})` : ''}`,
+        receiptNo: nextNumber(billingSettings.receiptPrefix, payments.map((p) => p.receiptNo)),
+      };
+      setPayments((prev) => [payment, ...prev]);
+      setLinks((prev) => prev.map((x) => (x.invoiceId === invoiceId && x.status === 'active' ? { ...x, status: 'paid', paidAt: stamp(), paymentId: payment.id } : x)));
+      setInvoices((prev) =>
+        prev.map((i) => (i.id === invoiceId ? { ...i, history: [...i.history, { at: stamp(), by: payer, label: `${money(amount)} paid in the patient app (${method === 'upi' ? 'UPI' : 'card'}) · ${payment.receiptNo}` }] } : i))
+      );
+      pushToast({ title: `${money(amount)} paid in the patient app`, description: `${row.invoice.patientName} · ${row.invoice.number} · ${payment.receiptNo}`, variant: 'success' });
+      return { ok: true, payment };
+    },
+    [billingSettings.paymentGateway, billingSettings.receiptPrefix, money, payments, pushToast, rowMap]
+  );
+
   const value: BillingContextValue = {
     billingSettings,
     services,
@@ -824,6 +859,7 @@ export function BillingProvider({ children }: { children: React.ReactNode }) {
     sendPaymentLink,
     cancelPaymentLink,
     simulateLinkPayment,
+    payInApp,
   };
 
   return <BillingContext.Provider value={value}>{children}</BillingContext.Provider>;

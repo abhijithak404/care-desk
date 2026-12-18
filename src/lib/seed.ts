@@ -733,3 +733,126 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   notifyChannels: { inApp: true, email: false, sound: true },
   notifyEvents: { arrival: true, booking: true, message: true, report: true, delay: true, cancellation: true },
 };
+
+/* ------------------------------------------------------------------ */
+/* Patient app demo family                                             */
+/* Kept out of INITIAL_PATIENTS so the generated history above stays   */
+/* identical; ClinicContext merges these in by id.                     */
+/* ------------------------------------------------------------------ */
+
+export const FAMILY_PATIENTS: Patient[] = [
+  {
+    id: 'pat-fam-1',
+    patientCode: 'CD-P1611',
+    fullName: 'Anaya Patel',
+    age: 6,
+    sex: 'Female',
+    phone: '+91 92340 88123',
+    email: '',
+    bloodGroup: 'O+',
+    allergies: ['Peanuts'],
+    chronicConditions: [],
+    lastVisit: addDaysISO(TODAY, -34),
+    tags: ['Pediatric'],
+    hasAppAccount: false,
+    dob: `${Number(TODAY.slice(0, 4)) - 6}-03-14`,
+    address: '#12, 3rd Cross, Indiranagar, Bengaluru 560010',
+    emergencyContactName: 'Aarav Patel (father)',
+    emergencyContactPhone: '+91 92340 88123',
+    preferredLanguage: 'English',
+    guardianPatientId: 'pat-1',
+    isActive: true,
+    noShowCount: 0,
+    consents: (['data_storage', 'sms', 'whatsapp', 'push', 'record_sharing'] as const).map((type) => ({ type, granted: true, at: '2025-02-02', recordedBy: 'Aarav Patel (patient app)' })),
+    registeredAt: '2025-02-02',
+    immunizations: [{ name: 'MMR (2nd dose)', date: '2024-03-20' }, { name: 'Influenza', date: `${Number(TODAY.slice(0, 4))}-10-08` }],
+    vitals: { bp: '—', pulse: 96, tempC: 36.7, spo2: 99, weightKg: 20, recordedAt: '10:30' },
+  },
+  {
+    id: 'pat-fam-2',
+    patientCode: 'CD-P1612',
+    fullName: 'Ramesh Patel',
+    age: 66,
+    sex: 'Male',
+    phone: '+91 98450 22761',
+    email: 'ramesh.patel@example.com',
+    bloodGroup: 'B+',
+    allergies: ['Sulfa drugs'],
+    chronicConditions: ['Type 2 Diabetes', 'Hypertension'],
+    lastVisit: addDaysISO(TODAY, -9),
+    tags: ['Elderly', 'Chronic Care'],
+    hasAppAccount: false,
+    dob: `${Number(TODAY.slice(0, 4)) - 66}-08-02`,
+    address: '#12, 3rd Cross, Indiranagar, Bengaluru 560010',
+    emergencyContactName: 'Aarav Patel (son)',
+    emergencyContactPhone: '+91 92340 88123',
+    preferredLanguage: 'Kannada',
+    isActive: true,
+    noShowCount: 0,
+    consents: (['data_storage', 'sms', 'whatsapp', 'push', 'record_sharing'] as const).map((type) => ({ type, granted: true, at: '2025-02-02', recordedBy: 'Ramesh Patel' })),
+    registeredAt: '2025-02-02',
+    vitals: { bp: '138/86', pulse: 78, tempC: 36.6, spo2: 97, weightKg: 72, recordedAt: '11:05' },
+    vitalsHistory: [
+      { bp: '146/90', pulse: 80, tempC: 36.6, spo2: 97, weightKg: 74, recordedAt: '11:00', date: addDaysISO(TODAY, -120) },
+      { bp: '142/88', pulse: 79, tempC: 36.5, spo2: 97, weightKg: 73, recordedAt: '11:00', date: addDaysISO(TODAY, -60) },
+      { bp: '138/86', pulse: 78, tempC: 36.6, spo2: 97, weightKg: 72, recordedAt: '11:05', date: addDaysISO(TODAY, -9) },
+    ],
+  },
+];
+
+const famApt = (a: Partial<Appointment> & Pick<Appointment, 'id' | 'date' | 'patientId' | 'doctorId' | 'startTime' | 'status' | 'reason' | 'type' | 'tokenNo'>): Appointment => {
+  const p = [...FAMILY_PATIENTS, ...INITIAL_PATIENTS].find((x) => x.id === a.patientId)!;
+  const d = INITIAL_DOCTORS.find((x) => x.id === a.doctorId)!;
+  return {
+    patientName: p.fullName,
+    patientAge: p.age,
+    patientPhone: p.phone,
+    doctorName: d.name,
+    durationMin: 20,
+    source: 'app',
+    priority: 'normal',
+    events: [{ at: `${addDaysISO(a.date, -3)} 19:42`, label: 'Booked via patient app', actor: 'Aarav Patel' }],
+    ...a,
+  };
+};
+
+export const FAMILY_APPOINTMENTS: Appointment[] = [
+  famApt({ id: 'apt-fam-1', date: addDaysISO(TODAY, -9), patientId: 'pat-fam-2', doctorId: 'doc-1', startTime: '11:00', status: 'completed', type: 'Follow-up', reason: 'Diabetes and BP review', tokenNo: 'CD-071' }),
+  famApt({ id: 'apt-fam-2', date: addDaysISO(TODAY, -34), patientId: 'pat-fam-1', doctorId: 'doc-3', startTime: '10:30', status: 'completed', type: 'Consultation', reason: 'Fever and cough', tokenNo: 'CD-044' }),
+  famApt({ id: 'apt-fam-3', date: addDaysISO(TODAY, 3), patientId: 'pat-fam-1', doctorId: 'doc-3', startTime: '16:00', status: 'confirmed', type: 'Vaccination', reason: 'Booster dose (DTaP)', tokenNo: 'CD-090', durationMin: 15 }),
+  famApt({ id: 'apt-fam-4', date: addDaysISO(TODAY, 12), patientId: 'pat-fam-2', doctorId: 'doc-2', startTime: '11:30', status: 'scheduled', type: 'Consultation', reason: 'ECG and heart check', tokenNo: 'CD-091', durationMin: 30 }),
+];
+
+const rxItem = (id: string, name: string, generic: string, strength: string, frequency: PrescriptionItem['frequency'], timing: PrescriptionItem['timing'], durationDays: number, quantity: string, instructions: string): PrescriptionItem => ({
+  id, medicineId: `med-${generic.toLowerCase()}`, name, generic, form: 'Tablet', strength, dose: '1', frequency, timing, durationDays, quantity, instructions,
+});
+
+export const FAMILY_CONSULTATIONS: ConsultationRecord[] = [
+  {
+    id: 'cons-apt-fam-1', appointmentId: 'apt-fam-1', patientId: 'pat-fam-2', patientName: 'Ramesh Patel', doctorId: 'doc-1', doctorName: 'Dr. Ananya Rao', tokenNo: 'CD-071',
+    status: 'finalized', chiefComplaint: 'Routine diabetes and blood pressure review.', examinationNotes: 'Feet: no ulcers. Mild pedal oedema absent.',
+    vitals: { bp: '138/86', pulse: '78', tempC: '36.6', spo2: '97', weightKg: '72' },
+    diagnoses: ['Type 2 diabetes mellitus', 'Essential hypertension'],
+    prescription: [
+      rxItem('rx-fam-1-1', 'Metformin', 'Metformin', '500 mg', 'BD', 'After food', 30, '60 tablets', 'After breakfast and after dinner'),
+      rxItem('rx-fam-1-2', 'Amlodipine', 'Amlodipine', '5 mg', 'OD', 'After food', 30, '30 tablets', 'Every morning'),
+    ],
+    labOrders: ['HbA1c', 'Kidney function test'],
+    advice: 'Walk for 30 minutes every day. Cut down on sweets and white rice. Check your sugar before breakfast twice a week and note it in the app.',
+    privateRemarks: 'HbA1c 7.6 last quarter. Consider SGLT2i if not at target.',
+    followUpDays: 30, updatedAt: '11:22', finalizedAt: '11:22', finalizedDate: addDaysISO(TODAY, -9), version: 1,
+  },
+  {
+    id: 'cons-apt-fam-2', appointmentId: 'apt-fam-2', patientId: 'pat-fam-1', patientName: 'Anaya Patel', doctorId: 'doc-3', doctorName: 'Dr. Priya Nair', tokenNo: 'CD-044',
+    status: 'finalized', chiefComplaint: 'Fever for 2 days with a mild cough.', examinationNotes: 'Throat congested. Chest clear.',
+    vitals: { bp: '', pulse: '104', tempC: '38.2', spo2: '98', weightKg: '20' },
+    diagnoses: ['Viral upper respiratory infection'],
+    prescription: [
+      { ...rxItem('rx-fam-2-1', 'Paracetamol syrup', 'Paracetamol', '250 mg/5 ml', 'SOS', 'After food', 3, '1 bottle', '5 ml only if temperature is above 38.5°C, at least 6 hours apart'), form: 'Syrup', dose: '5' },
+    ],
+    labOrders: [],
+    advice: 'Plenty of fluids and rest. Come back if the fever lasts more than 3 days or she has trouble breathing.',
+    privateRemarks: '',
+    followUpDays: null, updatedAt: '10:48', finalizedAt: '10:48', finalizedDate: addDaysISO(TODAY, -34), version: 1,
+  },
+];

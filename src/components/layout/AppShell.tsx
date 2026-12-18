@@ -59,7 +59,7 @@ interface NavItem {
   roles: UserRole[];
   /** Permission check on top of the role list, so role edits take effect. */
   allowed?: boolean;
-  section: 'menu' | 'clinical' | 'general';
+  section: 'menu' | 'clinical' | 'general' | 'apps';
 }
 
 export function AppShell({
@@ -204,6 +204,13 @@ export function AppShell({
         icon: Settings,
         roles: ['admin', 'receptionist', 'doctor', 'nurse'],
         section: 'general',
+      },
+      {
+        label: 'Patient app',
+        href: '/mobile-apps/patient',
+        icon: Smartphone,
+        roles: ['admin', 'receptionist', 'doctor', 'nurse'],
+        section: 'apps',
       },
     ],
     [permissions.analyticsScope, permissions.canBill, permissions.canReplyMessages, teamUnread, unreadMessages, waitingCount]
@@ -447,6 +454,7 @@ export function AppShell({
           {renderSection('menu', 'Menu')}
           {renderSection('clinical', 'Clinical')}
           {renderSection('general', 'General')}
+          {renderSection('apps', 'Mobile apps')}
         </nav>
 
         {/* Bottom Companion App / Profile Card (inspired by Images 2 & 3) */}
